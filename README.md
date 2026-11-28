@@ -1464,7 +1464,17 @@ has none. The years are read the same way as on the article page, with the links
 
 ## Abbreviations
 
-The fourth button in the toolbar, two capitals over a dotted line, marks in violet every
+On the article page, for whoever is reading it, every abbreviation in the text that Radiopaedia's
+list knows has a dotted violet underline. Point at one, or tap it, and a box says what it stands
+for. When the article spells it out with one of the list's meanings, that one comes first as
+"In this article"; when it spells it out some other way, the box quotes the words in front of the
+bracket. The other meanings follow, each linked to its article when the list links it. Every use
+is underlined, not only the first, because a reader who jumped to the middle of the article has
+missed the place it was spelled out. Superscripts, the "On this page" panel and the promoted
+articles are left alone. This is the one place the script puts elements into the page, a `span`
+round each abbreviation; the editor's text is never touched this way.
+
+In the editor, the fourth button in the toolbar, two capitals over a dotted line, marks in violet every
 abbreviation in the text that Radiopaedia's
 [Medical abbreviations and acronyms](https://radiopaedia.org/articles/medical-abbreviations-and-acronyms-a)
 list knows. Point at one and the box lists what it can stand for, each meaning linked to its
