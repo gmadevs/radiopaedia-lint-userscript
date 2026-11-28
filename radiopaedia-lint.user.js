@@ -6,8 +6,8 @@
 // @downloadURL  https://raw.githubusercontent.com/gmadevs/radiopaedia-lint-userscript/main/radiopaedia-lint.user.js
 // @updateURL    https://raw.githubusercontent.com/gmadevs/radiopaedia-lint-userscript/main/radiopaedia-lint.user.js
 // @license      MIT
-// @version      3.23.0
-// @description  A Lint button next to the article title, coloured by what the radiopaedia.work linter found: red for errors, amber for warnings, blue for suggestions, grey for nothing to fix. Click it and the findings light up on the text in the editor, one at a time. In the margin, the sections this kind of article should have and has not got. Beside any heading whose newest citation is more than five years old, a chip with the year. And beside every reference, a Lint citation chip: it checks that one against radiopaedia.work/cite and shows, word by word, what differs. One more button asks the Retraction Watch index and PubMed whether any of the references has since been retracted. Where a finding has one right answer — a missing Oxford comma, a hyphen that should not be there, italics on a word that should not have them, an acronym the shared file knows the expansion of, and where it knows two it asks which — a Fix button writes it into the editor, the smallest change that does it and nothing else — and pointing at it shows the words that would go and the words that would arrive, lit red and green. Five checks ask for the sentence to be written again instead, and on those a Prompt button puts the question on the clipboard — the paragraph with its links and references replaced by markers, the check, and what a Radiopaedia sentence has to hold on to — for you to take wherever you like, and a box to paste the answer back into, which puts the markup where the markers came back. Three buttons in the editor's toolbar mark things on the text, the way RadioUpdater marks the linter's findings: the words that are the title of another Radiopaedia article and are not linked to it (Link links the first one), the place where each section this kind of article should have and has not got would go (Add heading writes it in), and the sections whose newest citation is more than five years old (Search PubMed looks for newer). And where a rule is simply wrong on the case in front of you, a Log button writes down which rule, which words and why, so that a month of those can go to the editorial team as one document.
+// @version      3.24.0
+// @description  A Lint button next to the article title, coloured by what the radiopaedia.work linter found: red for errors, amber for warnings, blue for suggestions, grey for nothing to fix. Click it and the findings light up on the text in the editor, one at a time. In the margin, the sections this kind of article should have and has not got. Beside any heading whose newest citation is more than five years old, a chip with the year. And beside every reference, a Lint citation chip: it checks that one against radiopaedia.work/cite and shows, word by word, what differs. One more button asks the Retraction Watch index and PubMed whether any of the references has since been retracted. Where a finding has one right answer — a missing Oxford comma, a hyphen that should not be there, italics on a word that should not have them, an acronym the shared file knows the expansion of, and where it knows two it asks which — a Fix button writes it into the editor, the smallest change that does it and nothing else — and pointing at it shows the words that would go and the words that would arrive, lit red and green. Five checks ask for the sentence to be written again instead, and on those a Prompt button puts the question on the clipboard — the paragraph with its links and references replaced by markers, the check, and what a Radiopaedia sentence has to hold on to — for you to take wherever you like, and a box to paste the answer back into, which puts the markup where the markers came back. Four buttons in the editor's toolbar mark things on the text, the way RadioUpdater marks the linter's findings: the words that are the title of another Radiopaedia article and are not linked to it (Link links the first one), the place where each section this kind of article should have and has not got would go (Add heading writes it in), the sections whose newest citation is more than five years old (Search PubMed looks for newer), and the abbreviations Radiopaedia's list of medical abbreviations and acronyms knows: point at one to see what it can stand for, and at a first use the article does not spell out, Spell out writes the meaning in with the abbreviation in brackets. And where a rule is simply wrong on the case in front of you, a Log button writes down which rule, which words and why, so that a month of those can go to the editorial team as one document.
 // @match        https://radiopaedia.org/*
 // @connect      radiopaedia.work
 // @connect      raw.githubusercontent.com
@@ -5954,8 +5954,9 @@
       g.appendChild(w);
     }
 
-    /* And three more, only where there is no toolbar to put them in: the
-       links, the missing sections and the old citations, as words. With a
+    /* And four more, only where there is no toolbar to put them in: the
+       links, the missing sections, the old citations and the abbreviations,
+       as words. With a
        toolbar they are buttons in it, and these hide — see `paintTools`. */
     if (inEditor()) {
       for (const key of Object.keys(boxTools)) {
@@ -8814,7 +8815,7 @@
    * editor now. */
   const LINK_OUT = 'a, sup, sub, strong, b, h1, h2, h3, h4, h5, h6, code, pre';
 
-  function linkBlocks(roots) {
+  function linkBlocks(roots, outside = LINK_OUT) {
     const blocks = [];
     for (const { root, frame } of roots) {
       const walker = root.ownerDocument.createTreeWalker(root,
@@ -8833,7 +8834,7 @@
           blocks.push(cur);
         }
         const raw = n.nodeValue || '';
-        const out = !!p.closest(LINK_OUT);
+        const out = !!p.closest(outside);
         cur.pieces.push({ node: n, at: cur.text.length });
         cur.text += raw;
         for (let i = 0; i < raw.length; i++) cur.out.push(out);
@@ -8910,7 +8911,318 @@
     return runCommand(spot.range, 'createLink', LINK_BASE + slug);
   }
 
-  // ——————————————————————————————————————————————— three tools, on the text
+  // ————————————————————————————————————————————————————— the abbreviations
+
+  /* What an abbreviation in the text stands for, from Radiopaedia's own
+   * "Medical abbreviations and acronyms" articles, one per letter.
+   *
+   * `abbreviations.tsv`, next to this file in the repository, is those
+   * articles as a table: one line per meaning, so "AC" is ten lines.
+   * `tools/abbreviations.browser.js` writes it, in the browser, because
+   * radiopaedia.org answers anything else with a bot check.
+   *
+   * The list is not a judgement on whether an abbreviation needs spelling out.
+   * That is the linter's `Acronyms` check, and `acronyms.txt` for the ones it
+   * gets wrong. The button only says what the letters can mean, whether the
+   * article spells them out anywhere, and, at a first use that is not spelled
+   * out, writes the spelling-out in.
+   *
+   * Case matters, the way it does on the pages: "CT" is computed tomography and
+   * "ct" is nothing. Only what looks like an abbreviation is looked for, two
+   * capitals at least (CT, IgA, mRNA, HMG-CoA) or a capital and a digit (T2,
+   * D1). The list also has "Ca", "As", "In" and "He", chemical elements that
+   * are English words at the start of a sentence, and "abs" and "bicarb",
+   * shorthand nobody writes in an article: those are left out.
+   *
+   * Everything down to `the abbreviations, in the editor` is plain functions
+   * of strings, so a test can run them in node. */
+
+  const ABBR_SHAPE = /^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u;
+
+  function abbrWorthy(key) {
+    if (key.length < 2 || key.length > 16 || !ABBR_SHAPE.test(key)) return false;
+    const caps = (key.match(/\p{Lu}/gu) || []).length;
+    return caps >= 2 || (caps >= 1 && /\p{N}/u.test(key));
+  }
+
+  /* `abbreviations.tsv`:
+   *
+   *     abbreviation <TAB> meaning <TAB> slug the meaning links to <TAB> page
+   *
+   * A heading like "CHILD syndrome" or "HMG-CoA reductase" is looked for under
+   * its first word, and shown whole: the abbreviation is the first word, and
+   * the rest is lower case and says what kind of thing it is. "FC Rad
+   * Diag(SA)" is not looked for under "FC", which has meanings of its own.
+   *
+   * The same meaning twice under one abbreviation is one meaning. */
+  function parseAbbreviations(text) {
+    const index = new Map();      // the word as written → [{ key, meaning, slug }]
+    for (const line of String(text ?? '').split(/\r?\n/)) {
+      if (!line.trim() || line.startsWith('#')) continue;
+      const [rawKey, rawMeaning, rawSlug] = line.split('\t');
+      const key = tidy(rawKey), meaning = tidy(rawMeaning), slug = tidy(rawSlug);
+      if (!key || !meaning) continue;
+      let word = key;
+      if (/\s/.test(key)) {
+        const [first, ...rest] = key.split(' ');
+        if (!rest.every((w) => w === w.toLowerCase())) continue;
+        word = first;
+      }
+      if (!abbrWorthy(word)) continue;
+      if (!index.has(word)) index.set(word, []);
+      const list = index.get(word);
+      if (list.some((m) => m.key === key && fold(m.meaning).toLowerCase() === fold(meaning).toLowerCase())) continue;
+      list.push({ key, meaning, slug: LINK_SLUG.test(slug) ? slug : '' });
+    }
+    return index;
+  }
+
+  /* A run of letters and digits, and the runs joined to it by a hyphen or a
+   * slash: "PI-RADS", "T1/T2", "CT-guided". The whole run is looked up first
+   * and its pieces only when the whole is not on the list. */
+  const ABBR_RUN = /[\p{L}\p{N}]+(?:[-‐/][\p{L}\p{N}]+)*/gu;
+
+  /* "type II", "grade IV", "Bosniak III", "CN VI": a Roman numeral after a
+   * word that counts things, or after a name, is a number. "IV" after
+   * anything else ("with IV contrast") is looked up. */
+  const ROMAN = /^(?:II|III|IV|VI|VII|VIII|IX|XI|XII)$/;
+  const COUNTS = new Set(['type', 'types', 'grade', 'grades', 'stage', 'stages', 'class', 'classes',
+    'group', 'groups', 'phase', 'level', 'levels', 'zone', 'zones', 'factor', 'segment', 'segments',
+    'part', 'parts', 'collagen', 'category', 'categories', 'tier', 'region', 'pattern', 'variant',
+    'nerve', 'nerves', 'lobule', 'and', 'or', 'to', 'through']);
+
+  function romanIsNumber(text, from) {
+    const before = /([\p{L}\p{N}-]+)[\s ]*$/u.exec(text.slice(Math.max(0, from - 40), from));
+    if (!before) return false;
+    const w = before[1];
+    return COUNTS.has(w.toLowerCase()) || /^\p{Lu}/u.test(w);
+  }
+
+  /* Every abbreviation on the list in the text, in order: `{ block, from, to,
+   * word, plural }`. `blocks` is what `linkBlocks` returns; a character
+   * flagged `out` (a superscript, code) is not text to look in.
+   *
+   * "CTs" is "CT" in the plural, which is how Radiopaedia writes it ("AMIs,
+   * not AMI's"), as long as "CTs" is not on the list itself. */
+  function abbrHits(blocks, index) {
+    const hits = [];
+    const find = (s) => {
+      if (index.has(s)) return { word: s, plural: false };
+      if (s.length > 2 && s.endsWith('s') && index.has(s.slice(0, -1))) return { word: s.slice(0, -1), plural: true };
+      return null;
+    };
+    blocks.forEach((b, k) => {
+      const text = b.text;
+      for (const m of text.matchAll(ABBR_RUN)) {
+        const whole = m[0].length > 1 && /[-‐/]/.test(m[0]) ? find(m[0]) : null;
+        const parts = whole ? [{ s: m[0], at: m.index, got: whole }]
+          : [...m[0].matchAll(/[\p{L}\p{N}]+/gu)].map((p) => ({ s: p[0], at: m.index + p.index }));
+        for (const p of parts) {
+          if (b.out[p.at]) continue;
+          const got = p.got || find(p.s);
+          if (!got) continue;
+          if (ROMAN.test(got.word) && romanIsNumber(text, p.at)) continue;
+          hits.push({ block: k, from: p.at, to: p.at + p.s.length, word: got.word, plural: got.plural });
+        }
+      }
+    });
+    return hits;
+  }
+
+  const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  /* Is it spelled out anywhere: "computed tomography (CT)", "(CT; also …)",
+   * "(CTs)". And is this hit that bracket itself. */
+  function abbrSpelledOut(texts, word) {
+    const re = new RegExp(`\\(\\s*${escapeRe(word)}s?\\s*[),;]`, 'u');
+    return texts.some((t) => re.test(t));
+  }
+
+  const abbrIsDefinition = (text, h) =>
+    /\(\s*$/.test(text.slice(Math.max(0, h.from - 3), h.from)) && /^s?\s*[),;]/.test(text.slice(h.to, h.to + 3));
+
+  /* What goes in at a first use: the meaning without the note in brackets
+   * that the list adds for the reader ("ampere/amp (SI unit of current)",
+   * "before meals (L: ante cibum)"), a capital when the abbreviation starts a
+   * sentence, and the abbreviation after it in brackets.
+   *
+   * A sentence starts after a full stop, or at the start of a paragraph. Not
+   * after a colon, and not at the start of a list item: Radiopaedia writes
+   * both in lower case. */
+  function abbrSpellOut(meaning, word, sentenceStart) {
+    let says = tidy(String(meaning).replace(/\s*\([^()]*\)\s*$/, ''));
+    if (!says) return null;
+    if (sentenceStart) says = says.charAt(0).toUpperCase() + says.slice(1);
+    return `${says} (${word})`;
+  }
+
+  function atSentenceStart(text, from, listItem) {
+    const before = text.slice(0, from);
+    if (/^[\s"'“‘(]*$/u.test(before)) return !listItem;
+    return /[.!?]\s+[\s"'“‘(]*$/u.test(before);
+  }
+
+  // ————————————————————————————————————————— the abbreviations, in the editor
+
+  /* The file, read once per tab like the links. About half a megabyte, so it
+   * has its own ceiling, and a file that could not be read is said out loud:
+   * somebody pressed a button for it. */
+  const ABBR = {
+    file: 'abbreviations.tsv',
+    cache: 'rlx-abbreviations',
+    url: RAW_URL + 'abbreviations.tsv',
+    max: 4 * 1024 * 1024,
+    index: null,
+    asked: null,
+  };
+  const ABBR_SOURCE = 'https://radiopaedia.org/articles/medical-abbreviations-and-acronyms-a';
+
+  function abbrIndex() {
+    if (ABBR.index) return Promise.resolve(ABBR.index);
+    if (ABBR.asked) return ABBR.asked;
+    ABBR.asked = (async () => {
+      let text = sessionStorage.getItem(ABBR.cache);
+      if (text == null) {
+        text = await askList(ABBR);
+        if (text != null) {
+          try { sessionStorage.setItem(ABBR.cache, text); } catch { /* quota: never mind */ }
+        }
+      }
+      ABBR.index = text == null ? null : parseAbbreviations(text);
+      ABBR.asked = null;
+      return ABBR.index;
+    })();
+    return ABBR.asked;
+  }
+
+  // Not looked in: superscripts (reference markers), subscripts, code.
+  const ABBR_OUT = 'sup, sub, code, pre';
+
+  /* The meanings to show, the house's own first: `acronym-expansions.txt` is
+   * what somebody has already said this abbreviation stands for in a
+   * Radiopaedia article, and the Lint bar's Fix writes that one. */
+  function abbrMeanings(word, index) {
+    const out = [];
+    for (const says of EXPANSIONS.entries?.get(flat(word)) || []) out.push({ key: word, meaning: says, slug: '', house: true });
+    for (const m of index.get(word) || []) {
+      if (out.some((o) => fold(o.meaning).toLowerCase() === fold(m.meaning).toLowerCase())) continue;
+      out.push(m);
+    }
+    return out;
+  }
+
+  async function abbrItems() {
+    const [index] = await Promise.all([abbrIndex(), readExpansions(), readList(LISTS.acronyms)]);
+    if (!index) return { trouble: `${ABBR.file} could not be read from GitHub.` };
+    const roots = editorRoots().filter((r) => (r.root.textContent || '').trim().length > 40);
+    if (!roots.length) return { trouble: 'Cannot find the editor text.' };
+    const blocks = linkBlocks(roots, ABBR_OUT);
+    const texts = blocks.map((b) => b.text);
+    const seen = new Map();      // word → { first item, spelled out anywhere }
+    const items = [];
+    for (const h of abbrHits(blocks, index)) {
+      const at = blocks[h.block];
+      const c = { ...h, at };
+      const spot = linkRange(c);
+      if (!spot) continue;
+      let word = seen.get(h.word);
+      if (!word) {
+        word = { spelled: abbrSpelledOut(texts, h.word), first: null, uses: 0 };
+        seen.set(h.word, word);
+      }
+      word.uses++;
+      const it = {
+        key: `abbr:${h.word}:${word.uses}`, kind: 'words', range: spot.range,
+        frame: at.frame, root: at.root, c, word, oneNode: spot.oneNode,
+        definition: abbrIsDefinition(at.text, h),
+        faint: !!word.first,
+      };
+      if (!word.first) word.first = it;
+      items.push(it);
+    }
+    return { index, items, count: seen.size };
+  }
+
+  const ABBR_TITLE = 'Abbreviations: mark the abbreviations Radiopaedia\'s list of medical ' +
+    'abbreviations and acronyms knows, and point at one to see what it stands for. Press again to close.';
+
+  function abbrTip(it, box) {
+    const { c, word } = it;
+    const means = abbrMeanings(c.word, review.scan.index);
+    const uses = review.items.filter((o) => o.word === word).length;
+    head(box, 'abbreviation', `${means.length} meaning${means.length === 1 ? '' : 's'}`,
+      `On Radiopaedia's list: ${means.length}. Used ${uses} time${uses === 1 ? '' : 's'} here.`);
+
+    const msg = line(box, 'rlx-in-msg');
+    const b = document.createElement('strong');
+    b.textContent = c.word + (c.plural ? 's' : '');
+    msg.append(b, ' — ');
+    msg.append(it.definition ? 'spelled out here.'
+      : word.spelled ? 'spelled out elsewhere in this article.'
+      : 'not spelled out anywhere in this article.');
+    if (word.spelled && !it.faint && !it.definition && !word.first.definition) {
+      line(box, 'rlx-in-hint').textContent = 'This first use comes before the place it is spelled out.';
+    }
+    const plain = sameAsEntry(c.word, LISTS.acronyms.entries);
+    if (plain) line(box, 'rlx-in-hint').textContent = `${LISTS.acronyms.file} says it needs no spelling out.`;
+
+    /* A spell-out is offered where the Radiopaedia rule puts one: the first
+       use, when the article does not spell it out anywhere. Not on a plural,
+       which would need the meaning in the plural too. */
+    const due = !it.faint && !word.spelled && !c.plural;
+    const offer = due && it.oneNode;
+    const start = atSentenceStart(c.at.text, c.from, c.at.owner?.tagName === 'LI');
+    const list = line(box, 'rlx-in-means');
+    for (const m of means) {
+      const row = document.createElement('div');
+      row.className = 'rlx-in-mean';
+      const text = document.createElement('span');
+      if (m.key !== c.word) text.append(`${m.key}: `);
+      if (m.slug) {
+        const a = document.createElement('a');
+        a.href = LINK_BASE + m.slug;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = m.meaning;
+        a.title = 'Open that article in a new tab';
+        text.appendChild(a);
+      } else {
+        text.append(m.meaning);
+      }
+      if (m.house) {
+        const tag = document.createElement('span');
+        tag.className = 'rlx-in-house';
+        tag.textContent = 'acronym-expansions.txt';
+        tag.title = 'What the expansions file says: the Lint bar\'s Fix writes this one';
+        text.append(' ', tag);
+      }
+      row.appendChild(text);
+      const written = offer && m.key === c.word ? abbrSpellOut(m.meaning, c.word, start) : null;
+      if (written) {
+        row.appendChild(tipButton('Spell out', `Write “${written}” here`, () => {
+          const spot = linkRange(c);
+          if (!spot?.oneNode) { say('The words are not where they were. Try again.'); return; }
+          c.at.owner.scrollIntoView?.({ block: 'center' });
+          say(runCommand(spot.range, 'insertText', written) || `Written: ${written}. Ctrl + Z undoes it.`);
+        }, means.length === 1 || m.house));
+      }
+      list.appendChild(row);
+    }
+    if (due && !it.oneNode) {
+      line(box, 'rlx-in-hint').textContent = 'These letters straddle other markup: spell it out by hand.';
+    }
+    const f = foot(box);
+    const src = document.createElement('a');
+    src.href = ABBR_SOURCE;
+    src.target = '_blank';
+    src.rel = 'noopener';
+    src.className = 'rlx-in-link';
+    src.textContent = 'Radiopaedia\'s list';
+    src.title = 'Medical abbreviations and acronyms, the articles abbreviations.tsv is read from';
+    f.appendChild(src);
+  }
+
+  // ———————————————————————————————————————————————— four tools, on the text
 
   /* Links, missing sections and old citations, shown the way RadioUpdater
    * shows the linter's findings in the same editor, so the editor has one way
@@ -8934,10 +9246,11 @@
     links:    { ink: '#0284c7', wash: 'rgba(56, 189, 248, .30)', faint: 'rgba(56, 189, 248, .13)' },
     sections: { ink: '#d97706', wash: 'rgba(217, 119, 6, .16)' },
     stale:    { ink: '#2563eb', wash: 'rgba(37, 99, 235, .16)' },
+    abbr:     { ink: '#7c3aed', wash: 'rgba(124, 58, 237, .22)', faint: 'rgba(124, 58, 237, .09)' },
   };
 
   const review = {
-    tool: null,          // 'links' | 'sections' | 'stale', or null when none is open
+    tool: null,          // 'links' | 'sections' | 'stale' | 'abbr', or null when none is open
     items: [],
     i: -1,               // the item the box is about
     hits: [],            // where each item was drawn, for the pointer to find
@@ -8945,7 +9258,7 @@
     said: null,          // a sentence for the box, after an action
     layer: null, tip: null,
     run: 0, busy: null,
-    counts: { links: null, sections: null, stale: null },
+    counts: { links: null, sections: null, stale: null, abbr: null },
     observer: null,
   };
 
@@ -9428,6 +9741,8 @@
                 empty: (scan) => (scan.optional || scan.aside || showOptional() ? sectionEmpty : null) },
     stale:    { title: () => STALE_TITLE, scan: staleItems, tip: staleTip,
                 none: `No section's newest citation is more than ${STALE_AFTER} years old.` },
+    abbr:     { title: () => ABBR_TITLE, scan: abbrItems, tip: abbrTip,
+                none: 'No abbreviation from Radiopaedia\'s list in this text.' },
   };
 
   const toggleTool = (key) => (review.tool === key ? closeTool() : openTool(key));
@@ -9833,8 +10148,8 @@
     }
   }
 
-  const BOX_WORD = { links: 'link', sections: 'sections', stale: 'dates' };
-  const boxTools = { links: null, sections: null, stale: null };
+  const BOX_WORD = { links: 'link', sections: 'sections', stale: 'dates', abbr: 'abbr' };
+  const boxTools = { links: null, sections: null, stale: null, abbr: null };
 
   /* The same buttons in the editor's own toolbar, beside the controls for the
    * text, where somebody editing it already looks.
@@ -9864,7 +10179,7 @@
    * change, so they come back on the next one. Looking costs a walk over the
    * form, so while there is no toolbar to be found it is done twice a second
    * at most. A page with no toolbar keeps them in the box by the title. */
-  const toolbarButtons = { links: null, sections: null, stale: null };
+  const toolbarButtons = { links: null, sections: null, stale: null, abbr: null };
   let toolbarTried = 0;
   const TOOLBAR_CONTROL = 'button, a, [role="button"], input[type="button"], input[type="submit"]';
   const TOOLBAR_HEADINGS = ['h3', 'h2', 'h1'];
@@ -9933,12 +10248,18 @@
       <path stroke="currentColor" d="M5 10.5h14"/>
       <path stroke="currentColor" d="M9 4.5v4M15 4.5v4"/>
       <path stroke="currentColor" d="M12 13v3l2 1.5"/>`,
+    // Two capitals over a dotted line: an abbreviation, with what it stands for under it.
+    abbr: `
+      <path stroke="currentColor" d="M3 15l3.5-9 3.5 9M4.3 12h4.4"/>
+      <path stroke="currentColor" d="M13 6v9h3.2a2.3 2.3 0 0 0 0-4.6H13M13 10.4h2.7a2.2 2.2 0 0 0 0-4.4H13"/>
+      <path stroke="currentColor" stroke-dasharray="0.1 2.6" d="M3.5 19.5h17"/>`,
   };
 
   const TOOLBAR_TOOLS = [
     { key: 'links', label: 'Links to other articles' },
     { key: 'sections', label: 'Missing sections' },
     { key: 'stale', label: 'Old citations' },
+    { key: 'abbr', label: 'Abbreviations' },
   ];
 
   function toolbarClone(anchor, tool) {
@@ -9949,7 +10270,7 @@
       }
     }
     b.classList.remove('rcx-btn', 'rcx-btn-cite', 'rcx-btn-chars', 'rcx-open', 'rlx-tool',
-                       'rlx-tb-links', 'rlx-tb-sections', 'rlx-tb-stale', 'rlx-open');
+                       'rlx-tb-links', 'rlx-tb-sections', 'rlx-tb-stale', 'rlx-tb-abbr', 'rlx-open');
     b.classList.add('rlx-tb-tool', `rlx-tb-${tool.key}`);
     b.innerHTML = `<svg class="rlx-tb-icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[tool.key]}</svg>`;
     if (b.tagName === 'BUTTON') b.type = 'button';
@@ -10053,6 +10374,18 @@
       background:rgba(5,150,105,.10); color:#047857; font-size:13px; }
     #rlx-in-tip .rlx-in-refs { margin-top:.4em; font-size:12px; opacity:.75;
       max-height:9em; overflow:auto; }
+    #rlx-in-tip .rlx-in-means { margin-top:.45em; max-height:14em; overflow:auto; }
+    #rlx-in-tip .rlx-in-mean { display:flex; align-items:baseline; justify-content:space-between;
+      gap:.6em; padding:.15em 0; border-top:1px solid rgba(0,0,0,.05); }
+    #rlx-in-tip .rlx-in-mean:first-child { border-top:none; }
+    #rlx-in-tip .rlx-in-mean a { color:#0369a1; }
+    #rlx-in-tip .rlx-in-mean button { flex:0 0 auto; padding:.1em .55em; border:1px solid rgba(127,127,127,.35);
+      border-radius:6px; background:transparent; color:inherit;
+      font:600 12px/1.4 system-ui,-apple-system,sans-serif; cursor:pointer; }
+    #rlx-in-tip .rlx-in-mean button:hover { background:rgba(127,127,127,.18); }
+    #rlx-in-tip .rlx-in-mean button.rlx-in-go { background:#059669; border-color:transparent; color:#fff; }
+    #rlx-in-tip .rlx-in-house { font-size:11px; padding:0 .35em; border-radius:4px;
+      background:rgba(5,150,105,.12); color:#047857; white-space:nowrap; }
     #rlx-in-tip .rlx-in-acts { display:flex; gap:.4em; margin-top:.6em; flex-wrap:wrap; }
     #rlx-in-tip .rlx-in-acts button { padding:.25em .7em; border:1px solid rgba(127,127,127,.35);
       border-radius:6px; background:transparent; color:inherit;

@@ -84,6 +84,8 @@ article_type                                            └─  the ones missing
   - [A chip is beside a heading or it is nowhere](#a-chip-is-beside-a-heading-or-it-is-nowhere)
   - [Sections with only old citations](#sections-with-only-old-citations)
   - [The canon itself](docs/canon.md)
+- [Abbreviations](#abbreviations)
+  - [The list of abbreviations](#the-list-of-abbreviations)
 - [How it works](#how-it-works)
 - [Troubleshooting](#troubleshooting)
 - [License](#license)
@@ -1077,17 +1079,18 @@ not retried: it will be served again.
 
 ## Links to other articles
 
-Three buttons in the editor's toolbar answer three questions about the text: which words could be
+Four buttons in the editor's toolbar answer four questions about the text: which words could be
 links ([this section](#links-to-other-articles)), which sections are missing ([In the
-editor](#in-the-editor)), and which sections cite nothing recent ([Sections with only old
-citations](#sections-with-only-old-citations)). They work the way
+editor](#in-the-editor)), which sections cite nothing recent ([Sections with only old
+citations](#sections-with-only-old-citations)), and what an abbreviation stands for
+([Abbreviations](#abbreviations)). They work the way
 [RadioUpdater](https://github.com/drjermy/radioUpdater)'s Lint button works in the same editor, so
 that the editor has one way of showing things:
 
 - press a button and what it found is marked on the text, and a red count appears on the button;
 - point at a mark and a box opens under it, with a green button that does the thing and a grey one
   that leaves it as it is; `‹ ›` in the box go to the previous and next;
-- press the button again, or Esc, to close it. One of the three is open at a time.
+- press the button again, or Esc, to close it. One of them is open at a time.
 
 While one is open it follows the text: after every change it looks again, so a mark follows its
 words, and what you have just done takes its mark away. The box then moves on to the next one.
@@ -1100,8 +1103,8 @@ found the way RadioUpdater finds it, by walking up from the text to the row of c
 rather than by class names that nothing promises. Each button is a copy of the control beside it
 with that control's attributes taken off, so it has the toolbar's size and hover, and the click is
 handled by the script, not by the editor. When the editor redraws its toolbar the script puts the
-buttons back. On a page where no toolbar is found they appear as `link`, `sections` and `dates` in
-the box by the title.
+buttons back. On a page where no toolbar is found they appear as `link`, `sections`, `dates` and
+`abbr` in the box by the title.
 
 The links button is a link with a magnifying glass. It marks, in light blue, the words that are
 the title of another Radiopaedia article and are not linked to it.
@@ -1456,6 +1459,70 @@ that section's references, newest first. The red count is the number of such sec
 
 The reference numbers are the ones at the start of each box, or a box's place in the list when it
 has none. The years are read the same way as on the article page, with the links taken out first.
+
+---
+
+## Abbreviations
+
+The fourth button in the toolbar, two capitals over a dotted line, marks in violet every
+abbreviation in the text that Radiopaedia's
+[Medical abbreviations and acronyms](https://radiopaedia.org/articles/medical-abbreviations-and-acronyms-a)
+list knows. Point at one and the box lists what it can stand for, each meaning linked to its
+article when the list links it, and says whether the article spells it out anywhere. The first use
+of each abbreviation is marked brighter; later uses, and the one inside the brackets of its
+spelling-out, are paler. The red count is the number of different abbreviations.
+
+| | |
+| :-- | :-- |
+| **Spell out** | beside each meaning, at the first use of an abbreviation the article does not spell out anywhere: writes `computed tomography (CT)` in place of `CT` |
+
+It is green when there is only one meaning, or on the meaning [`acronym-expansions.txt`](#spelling-out-an-acronym)
+gives, which is listed first and tagged. Otherwise you choose. What it writes is the meaning without
+the note in brackets the list adds for the reader ("ampere/amp (SI unit of current)" writes
+"ampere/amp (A)"), with a capital when the abbreviation starts a sentence. Not after a colon or at
+the start of a list item, which Radiopaedia writes in lower case. It goes in through the editor's
+`insertText`, so Ctrl + Z takes it out. Plurals are not offered, because the meaning would have to
+be made plural too.
+
+The button does not decide whether an abbreviation needs spelling out. That is the linter's
+Acronyms check, and [`acronyms.txt`](#proper-nouns-and-acronyms) for the ones it gets wrong; when
+an abbreviation is on that list, the box says so.
+
+What is looked for:
+
+- the case as the list has it: `CT` is found, `ct` is not;
+- only what looks like an abbreviation, which is two capitals at least (`CT`, `IgA`, `mRNA`,
+  `HMG-CoA`) or a capital and a digit (`T2`, `D1`). The list also has `Ca`, `As` and `In`, chemical
+  elements that are ordinary words at the start of a sentence, and shorthand like `abs`; those are
+  left out;
+- a hyphenated run as a whole first (`PI-RADS`), then its pieces (`CT-guided` finds `CT`,
+  `T1/T2` finds both);
+- the plural with an `s`, as Radiopaedia writes it (`MRIs`);
+- a Roman numeral after a counting word or a name is a number and is skipped (`type II`,
+  `stage IV`, `Bosniak III`, `CN VI`), while `IV` anywhere else (`given IV contrast`) is looked up;
+- superscripts (the reference markers), subscripts and code are not looked in.
+
+### The list of abbreviations
+
+[`abbreviations.tsv`](abbreviations.tsv) is read from `main` once per tab, like the other lists.
+One line per meaning, so an abbreviation with ten meanings is ten lines:
+
+```
+abbreviation <TAB> meaning <TAB> slug of the article the meaning links to <TAB> page (a-z, misc)
+```
+
+It is the 27 pages of the Radiopaedia list, read in British spelling. radiopaedia.org answers curl
+and node with a bot check, so [`tools/abbreviations.browser.js`](tools/abbreviations.browser.js)
+runs in the browser: open any page on radiopaedia.org, paste the file into the console, and wait
+about three minutes. It fetches one page every six seconds and then saves `abbreviations.tsv`
+(or, if the browser will not save it, `copy(__abbreviations)` puts it on the clipboard). Replace
+the file in the repository with it and commit.
+
+The console also lists the entries it could not read, which are mistakes on the Radiopaedia pages.
+They are left out until the page is fixed and the tool is run again.
+
+`node tools/check-abbreviations.js` runs the matcher, read out of the userscript, on seventeen
+cases against the file.
 
 ---
 
